@@ -1,5 +1,7 @@
 # Behavioral UDP classification
 
+The earlier classifier commits use original local source-file timestamps; see [historical source-date provenance](../docs/history-provenance.md) for their limits.
+
 `src/` contains V5D and its observation-only shadow variant. `history/` contains the earlier experiments. The historical entry-point name `classify_udp_v3` remains in V5D; it is not a reliable version identifier.
 
 The real program records IPv4 UDP flows in an 8192-entry LRU hash map. It classifies flow history into UNKNOWN, CANDIDATE, REALTIME, BULK, and VOICE. On upstream packets it sets temporary skb bits `0x40000000` for REALTIME or `0x20000000` for VOICE. It does not assign DSCP itself. The shadow variant records classifications without setting those bits.
