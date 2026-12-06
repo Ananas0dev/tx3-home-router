@@ -28,6 +28,7 @@
 
 #define V6_REALTIME_SKB_MARK 0x40000000U
 #define V6_VOICE_SKB_MARK    0x20000000U
+#define V6_KEEP_CT_MARK      0x10000000U
 
 #define REASON_SUSTAINED    (1U << 0)
 #define REASON_BIDIR        (1U << 1)
@@ -406,7 +407,8 @@ int classify_udp_v6(struct __sk_buff *skb)
 
     /*
      * Per-packet size gate: even on REALTIME or VOICE flows, only mark
-     * latency-sensitive packets; large mixed chunks stay in Best Effort.
+     * latency-sensitive packets; large mixed chunks stay in Best Effort
+     * while preserving ct mark so download packets stay prioritized.
      */
     if (upstream) {
         if (state->classification == CLASS_REALTIME) {
@@ -414,6 +416,7 @@ int classify_udp_v6(struct __sk_buff *skb)
                 skb->mark |= V6_REALTIME_SKB_MARK;
                 state->marked_pkts += segs;
             } else {
+                skb->mark |= V6_KEEP_CT_MARK;
                 state->skipped_large_pkts += segs;
             }
         } else if (state->classification == CLASS_VOICE) {
@@ -421,6 +424,7 @@ int classify_udp_v6(struct __sk_buff *skb)
                 skb->mark |= V6_VOICE_SKB_MARK;
                 state->marked_pkts += segs;
             } else {
+                skb->mark |= V6_KEEP_CT_MARK;
                 state->skipped_large_pkts += segs;
             }
         }

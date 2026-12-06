@@ -4,7 +4,7 @@ WAN=ppp0
 IFB=ifb-wan
 
 UP=450kbit
-DOWN=10000kbit
+DOWN=9400kbit
 
 # ppp0 must have completed IPCP before CAKE is installed.
 N=0

@@ -149,8 +149,8 @@ table inet $NFT_TABLE {
 
         iifname "$ETH0" \
         meta l4proto udp \
-        meta mark & 0x60000000 == 0 \
-        ct mark & 0xfd000000 != 0 \
+        meta mark & 0x70000000 == 0 \
+        ct mark & 0xfc000000 == 0x88000000 \
         ct mark set ct mark & 0x02ffffff \
         counter \
         comment "V4_CLEAR_STALE_REALTIME"
@@ -159,9 +159,23 @@ table inet $NFT_TABLE {
         meta mark & 0x60000000 != 0 \
         ip dscp set af41 \
         ct mark set (ct mark & 0x02ffffff) | 0x89000000 \
-        meta mark set meta mark & 0x9fffffff \
+        meta mark set meta mark & 0x8fffffff \
         counter \
         comment "V4_REALTIME_TO_CS5"
+
+        iifname "$ETH0" \
+        meta mark & 0x10000000 != 0 \
+        meta mark set meta mark & 0x8fffffff \
+        counter \
+        comment "V6_KEEP_CT_MARK_ONLY"
+
+        iifname "$ETH0" \
+        meta l4proto tcp \
+        ct bytes > 15000000 \
+        ip dscp set cs1 \
+        ct mark set (ct mark & 0x02ffffff) | 0x21000000 \
+        counter \
+        comment "TCP_HEAVY_TO_BULK"
     }
 }
 NFT
