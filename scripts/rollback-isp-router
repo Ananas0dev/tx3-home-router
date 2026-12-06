@@ -1,9 +1,9 @@
 #!/bin/sh
 
-echo '===== STC/HA35 ROLLBACK ====='
+echo '===== ISP ROUTER ROLLBACK ====='
 
 echo '[1/6] Stop PPPoE'
-poff stc 2>/dev/null || true
+poff isp 2>/dev/null || true
 pkill -TERM pppd 2>/dev/null || true
 sleep 1
 
@@ -41,5 +41,5 @@ echo
 ip route
 
 echo
-echo 'HA35 MUST BE BACK IN IP-routing/PPP MODE.'
+echo 'ISP ROUTER MUST BE BACK IN IP-routing/PPP MODE.'
 echo 'ROLLBACK_COMPLETE=1'

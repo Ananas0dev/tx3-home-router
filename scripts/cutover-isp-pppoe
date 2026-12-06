@@ -1,6 +1,6 @@
 #!/bin/sh
 
-echo '===== STC PPPOE CUTOVER ====='
+echo '===== ISP PPPOE CUTOVER ====='
 
 echo '[1/8] Stop CAKE'
 systemctl stop router-cake 2>/dev/null || true
@@ -11,7 +11,7 @@ tc qdisc del dev ifb-wan root 2>/dev/null || true
 ip link del ifb-wan 2>/dev/null || true
 
 echo '[2/8] Completely stop any previous PPP session'
-poff stc 2>/dev/null || true
+poff isp 2>/dev/null || true
 pkill -TERM pppd 2>/dev/null || true
 
 N=0
@@ -46,8 +46,8 @@ modprobe ppp_generic
 modprobe pppox
 modprobe pppoe
 
-echo '[6/8] Start exactly one STC PPPoE session'
-pon stc
+echo '[6/8] Start exactly one ISP PPPoE session'
+pon isp
 
 echo '[7/8] Wait for IPCP / IPv4 / default route'
 

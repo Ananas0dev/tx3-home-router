@@ -12,7 +12,7 @@ table inet nat {
         type nat hook postrouting priority 100; policy accept;
 
         oifname "ppp0" masquerade
-        oifname "eth1" ip saddr 192.0.2.0/24 ip daddr 198.51.100.1 masquerade comment "HA35_MANAGEMENT_NAT"
+        oifname "eth1" ip saddr 192.0.2.0/24 ip daddr 198.51.100.1 masquerade comment "ROUTER_MANAGEMENT_NAT"
     }
 }
 
@@ -49,13 +49,13 @@ table inet filter {
         iifname "ppp0" oifname "eth0" \
             ct state established,related accept
 
-        # LAN -> HA35 management only.
+        # LAN -> ISP router management only.
         iifname "eth0" oifname "eth1" \
             ip saddr 192.0.2.0/24 \
             ip daddr 198.51.100.1 \
             accept
 
-        # HA35 replies -> LAN.
+        # ISP router replies -> LAN.
         iifname "eth1" oifname "eth0" \
             ip saddr 198.51.100.1 \
             ip daddr 192.0.2.0/24 \

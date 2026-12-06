@@ -4,17 +4,22 @@ Amlogic S905W (TX3 Mini) running Armbian as a Linux PPPoE router for a ~10 Mbps 
 
 ## Architecture
 
-- **WAN (`eth1`, USB ASIX AX88179B -> `ppp0`)**: Raw PPPoE to HA35 modem in bridge mode.
+- **WAN (`eth1`, USB ASIX AX88179B -> `ppp0`)**: Raw PPPoE to the ISP router/modem in bridge mode.
 - **LAN (`eth0`)**: `192.168.2.0/24` with `dnsmasq` DHCP/DNS and `nftables` NAT/firewall.
-- **SQM (`scripts/router-cake`)**: CAKE `diffserv4` on `ppp0` (450 Kbit/s upload, `dual-srchost`, `ack-filter`, `pppoe-llcsnap`) and `ifb-wan` (10 Mbit/s download, `dual-dsthost`, `ingress`).
-- **Behavioral UDP QoS (`ebpf/` + `scripts/tx3-qos-v4`)**: `tc` `clsact` eBPF classifier on `eth0` ingress/egress that tracks bidirectional UDP flow stats in an LRU hash map, marks interactive flows, maps them to `AF41` + `ct mark` in `nftables`, and restores DSCP on download via `act_ctinfo`.
+- **SQM (`scripts/router-cake`)**: CAKE `diffserv4` on `ppp0` (450 Kbit/s upload, `dual-srchost`, `ack-filter`, `pppoe-llcsnap`) and `ifb-wan` (9400 Kbit/s download, `dual-dsthost`, `ingress`).
+- **Dynamic UDP QoS (`ebpf/src/flow_classifier_v6.c` + `scripts/tx3-qos-v4`)**:
+  - `tc` `clsact` eBPF classifier on `eth0` ingress/egress tracks bidirectional UDP flows in an 8,192-entry LRU hash map using 2-second rolling windows and GRO segment awareness (`skb->gso_segs`).
+  - Identifies interactive game and voice/call UDP flows (excluding QUIC `443` and slow/bulk transfers), gates per-packet size (`<= 512 B` game, `<= 300 B` voice), and sets a temporary `skb->mark`.
+  - `nftables` converts the mark to DSCP `AF41` (CAKE `Video` tin) and saves it into `conntrack` mark (`ct mark`), while preserving `ct mark` on mixed-size packets.
+  - `act_ctinfo` on `ppp0` ingress restores `AF41` onto returning download packets before `ifb-wan` CAKE shapes them.
+  - Sustained heavy TCP downloads (`ct bytes > 15 MB`) are marked `CS1` (`Bulk` tin) so browsing, video, and games stay fast.
 
 ## Contents
 
-- `ebpf/` — Behavioral UDP flow classifier C sources (`src/` for V5D, `history/` for V3–V5C) and `Makefile`
-- `scripts/` — `router-cake`, `tx3-qos-v4`, `router-watch`, `wait-lan-ready`, `cutover-stc-pppoe`, `rollback-ha35-router`
+- `ebpf/` — V6 GRO-aware windowed UDP classifier (`src/flow_classifier_v6.c`, `src/flow_classifier_v6_shadow.c`), V5D, and earlier history
+- `scripts/` — `router-cake`, `tx3-qos-v4`, `router-watch`, `wait-lan-ready`, `cutover-isp-pppoe`, `rollback-isp-router`
 - `config/` — `nftables/`, `ppp/ip-up.d/`, `systemd-networkd/`
-- `systemd/` — `pppoe-stc.service`, `router-cake.service`, `router-watch.service`, `tx3-qos-v4.service`
+- `systemd/` — `pppoe-wan.service`, `router-cake.service`, `router-watch.service`, `tx3-qos-v4.service`
 - `usb-ethernet/` — Kernel/driver patches for the AX88179B USB NIC
 
 ## Build eBPF

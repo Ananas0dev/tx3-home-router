@@ -83,15 +83,15 @@ while :; do
         PPP=0
     fi
 
-    HA35="$(ping1 eth1 198.51.100.1)"
+    ROUTER_PING="$(ping1 eth1 198.51.100.1)"
 
     PEER="$(ip -4 route show dev ppp0 2>/dev/null |
         awk '$1 ~ /^[0-9]+\./ {print $1; exit}')"
 
     if [ -n "$PEER" ]; then
-        STC="$(ping1 ppp0 "$PEER")"
+        ISP_PING="$(ping1 ppp0 "$PEER")"
     else
-        STC=X
+        ISP_PING=X
     fi
 
     NET="$(ping1 ppp0 203.0.113.10)"
@@ -100,8 +100,8 @@ while :; do
         NET="$(ping1 ppp0 203.0.113.11)"
     fi
 
-    printf '%s eth0=%s eth1=%s ppp=%s ha35=%s stc=%s net=%s\n' \
-        "$TS" "$E0" "$E1" "$PPP" "$HA35" "$STC" "$NET" >> "$LOG"
+    printf '%s eth0=%s eth1=%s ppp=%s router=%s isp=%s net=%s\n' \
+        "$TS" "$E0" "$E1" "$PPP" "$ROUTER_PING" "$ISP_PING" "$NET" >> "$LOG"
 
     # Physical / PPP state transitions
     [ "$E0" != "$PREV_E0" ] &&
@@ -114,25 +114,25 @@ while :; do
         event "TAG=PPP_STATE old=$PREV_PPP new=$PPP"
 
     # Reachability failures
-    [ "$HA35" = X ] &&
-        event "TAG=HA35_TIMEOUT"
+    [ "$ROUTER_PING" = X ] &&
+        event "TAG=ROUTER_TIMEOUT"
 
-    [ "$STC" = X ] &&
-        event "TAG=STC_TIMEOUT"
+    [ "$ISP_PING" = X ] &&
+        event "TAG=ISP_TIMEOUT"
 
     [ "$NET" = X ] &&
         event "TAG=NET_TIMEOUT"
 
-    # Latency relative to the modem itself.
-    # This helps separate local/modem delay from the DSL/STC side.
-    if [ "$HA35" != X ] && [ "$STC" != X ]; then
-        EXTRA="$(awk -v s="$STC" -v h="$HA35" 'BEGIN {printf "%.1f", s-h}')"
+    # Latency relative to the modem/router itself.
+    # This helps separate local/modem delay from the DSL/ISP side.
+    if [ "$ROUTER_PING" != X ] && [ "$ISP_PING" != X ]; then
+        EXTRA="$(awk -v s="$ISP_PING" -v h="$ROUTER_PING" 'BEGIN {printf "%.1f", s-h}')"
 
         if awk -v x="$EXTRA" 'BEGIN {exit !(x >= 140)}'; then
-            event "TAG=STC_AWFUL ha35_ms=$HA35 stc_ms=$STC extra_ms=$EXTRA"
+            event "TAG=ISP_AWFUL router_ms=$ROUTER_PING isp_ms=$ISP_PING extra_ms=$EXTRA"
 
             {
-                echo "===== EVENT $TS STC_AWFUL extra_ms=$EXTRA ====="
+                echo "===== EVENT $TS ISP_AWFUL extra_ms=$EXTRA ====="
                 echo "--- ppp0 upload ---"
                 tc -s qdisc show dev ppp0
                 echo "--- ifb-wan download ---"
@@ -140,10 +140,10 @@ while :; do
             } >> "$CAKELOG" 2>&1
 
         elif awk -v x="$EXTRA" 'BEGIN {exit !(x >= 70)}'; then
-            event "TAG=STC_BAD ha35_ms=$HA35 stc_ms=$STC extra_ms=$EXTRA"
+            event "TAG=ISP_BAD router_ms=$ROUTER_PING isp_ms=$ISP_PING extra_ms=$EXTRA"
 
             {
-                echo "===== EVENT $TS STC_BAD extra_ms=$EXTRA ====="
+                echo "===== EVENT $TS ISP_BAD extra_ms=$EXTRA ====="
                 echo "--- ppp0 upload ---"
                 tc -s qdisc show dev ppp0
                 echo "--- ifb-wan download ---"
@@ -151,7 +151,7 @@ while :; do
             } >> "$CAKELOG" 2>&1
 
         elif awk -v x="$EXTRA" 'BEGIN {exit !(x >= 30)}'; then
-            event "TAG=STC_WARN ha35_ms=$HA35 stc_ms=$STC extra_ms=$EXTRA"
+            event "TAG=ISP_WARN router_ms=$ROUTER_PING isp_ms=$ISP_PING extra_ms=$EXTRA"
         fi
     fi
 
