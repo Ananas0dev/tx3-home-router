@@ -1,1 +1,156 @@
-#!/bin/shecho '===== STC PPPOE CUTOVER ====='echo '[1/8] Stop CAKE'systemctl stop router-cake 2>/dev/null || truetc qdisc del dev eth1 clsact 2>/dev/null || truetc qdisc del dev eth1 root 2>/dev/null || truetc qdisc del dev ifb-wan root 2>/dev/null || trueip link del ifb-wan 2>/dev/null || trueecho '[2/8] Completely stop any previous PPP session'poff stc 2>/dev/null || truepkill -TERM pppd 2>/dev/null || trueN=0while pgrep -x pppd >/dev/null && [ "$N" -lt 10 ]; do    sleep 1    N=$((N + 1))doneif pgrep -x pppd >/dev/null; then    echo 'ERROR: old pppd did not terminate.'    echo 'CUTOVER_ABORTED=1'    exit 1fiecho '[3/8] Configure eth1 as raw PPPoE carrier'cp -a /root/pppoe-cutover/10-wan.network \      /etc/systemd/network/10-wan.networknetworkctl reloadnetworkctl reconfigure eth1 2>/dev/null || trueip -4 addr flush dev eth1 scope global 2>/dev/null || trueip route del default dev eth1 2>/dev/null || trueecho '[4/8] Install PPPoE firewall'cp -a /root/pppoe-cutover/nftables.conf \      /etc/nftables.confnft -f /etc/nftables.confecho '[5/8] Load PPP support'modprobe ppp_genericmodprobe pppoxmodprobe pppoeecho '[6/8] Start exactly one STC PPPoE session'pon stcecho '[7/8] Wait for IPCP / IPv4 / default route'N=0READY=0while [ "$N" -lt 60 ]; do    if ip -4 addr show dev ppp0 2>/dev/null |           grep -q 'inet ' &&       ip -4 route show default 2>/dev/null |           grep -q 'dev ppp0'    then        READY=1        break    fi    sleep 1    N=$((N + 1))doneechoecho '===== PPP STATE ====='echo "WAIT_SECONDS=$N"if [ "$READY" -eq 1 ]; then    echo 'PPP_IPV4_READY=1'else    echo 'PPP_IPV4_READY=0'fiip -br link show ppp0 2>/dev/null || trueip -br -4 addr show ppp0 2>/dev/null || trueechoecho '===== ROUTES ====='ip -4 routeechoecho '===== PPPD PROCESS COUNT ====='COUNT="$(pgrep -x pppd 2>/dev/null | wc -l)"echo "PPPD_COUNT=$COUNT"pgrep -a pppd 2>/dev/null || trueechoecho '===== SAFE RECENT PPP LOG ====='journalctl --no-pager --since '-90 seconds' |    grep -Ei \    'pppd|pppoe|PADI|PADO|PADS|PAP|CHAP|authentication|local  IP|remote IP|primary DNS|secondary DNS' |    sed -E \      -e 's/(password|passwd)[=: ][^ ]+/\1=<REDACTED>/Ig' \      -e 's/(user(name)?)[=: ][^ ]+/\1=<REDACTED>/Ig' \    || trueechoecho '[8/8] Connectivity tests'if [ "$READY" -eq 1 ]; then    echo    echo '--- DIRECT IP / ROUTING ---'    if curl -4 --interface ppp0 \        --connect-timeout 5 --max-time 10 \        -o /dev/null -sS \        -w 'IP_TEST_HTTP=%{http_code} REMOTE_IP=%{remote_ip}\n' \        http://1.1.1.1/    then        echo 'PPPOE_IP_CONNECTIVITY_OK=1'    else        echo 'PPPOE_IP_CONNECTIVITY_OK=0'    fi    echo    echo '--- DNS ---'    getent ahostsv4 www.cloudflare.com | head -n 3 || true    echo    echo '--- HTTPS ---'    if curl -4 --interface ppp0 \        --connect-timeout 5 --max-time 15 \        -o /dev/null -sS \        -w 'HTTPS_CODE=%{http_code} REMOTE_IP=%{remote_ip}\n' \        https://www.cloudflare.com/    then        echo 'PPPOE_HTTPS_OK=1'    else        echo 'PPPOE_HTTPS_OK=0'    fielse    echo 'Skipping connectivity tests because IPCP is not ready.'fiechoecho '===== FINAL ====='if [ "$READY" -eq 1 ] &&   [ "$COUNT" -eq 1 ]then    echo 'PPPOE_LINK_READY=1'else    echo 'PPPOE_LINK_READY=0'fiecho 'CAKE_INTENTIONALLY_OFF=1'
+#!/bin/sh
+
+echo '===== STC PPPOE CUTOVER ====='
+
+echo '[1/8] Stop CAKE'
+systemctl stop router-cake 2>/dev/null || true
+
+tc qdisc del dev eth1 clsact 2>/dev/null || true
+tc qdisc del dev eth1 root 2>/dev/null || true
+tc qdisc del dev ifb-wan root 2>/dev/null || true
+ip link del ifb-wan 2>/dev/null || true
+
+echo '[2/8] Completely stop any previous PPP session'
+poff stc 2>/dev/null || true
+pkill -TERM pppd 2>/dev/null || true
+
+N=0
+while pgrep -x pppd >/dev/null && [ "$N" -lt 10 ]; do
+    sleep 1
+    N=$((N + 1))
+done
+
+if pgrep -x pppd >/dev/null; then
+    echo 'ERROR: old pppd did not terminate.'
+    echo 'CUTOVER_ABORTED=1'
+    exit 1
+fi
+
+echo '[3/8] Configure eth1 as raw PPPoE carrier'
+cp -a /root/pppoe-cutover/10-wan.network \
+      /etc/systemd/network/10-wan.network
+
+networkctl reload
+networkctl reconfigure eth1 2>/dev/null || true
+
+ip -4 addr flush dev eth1 scope global 2>/dev/null || true
+ip route del default dev eth1 2>/dev/null || true
+
+echo '[4/8] Install PPPoE firewall'
+cp -a /root/pppoe-cutover/nftables.conf \
+      /etc/nftables.conf
+nft -f /etc/nftables.conf
+
+echo '[5/8] Load PPP support'
+modprobe ppp_generic
+modprobe pppox
+modprobe pppoe
+
+echo '[6/8] Start exactly one STC PPPoE session'
+pon stc
+
+echo '[7/8] Wait for IPCP / IPv4 / default route'
+
+N=0
+READY=0
+
+while [ "$N" -lt 60 ]; do
+    if ip -4 addr show dev ppp0 2>/dev/null |
+           grep -q 'inet ' &&
+       ip -4 route show default 2>/dev/null |
+           grep -q 'dev ppp0'
+    then
+        READY=1
+        break
+    fi
+
+    sleep 1
+    N=$((N + 1))
+done
+
+echo
+echo '===== PPP STATE ====='
+echo "WAIT_SECONDS=$N"
+
+if [ "$READY" -eq 1 ]; then
+    echo 'PPP_IPV4_READY=1'
+else
+    echo 'PPP_IPV4_READY=0'
+fi
+
+ip -br link show ppp0 2>/dev/null || true
+ip -br -4 addr show ppp0 2>/dev/null || true
+
+echo
+echo '===== ROUTES ====='
+ip -4 route
+
+echo
+echo '===== PPPD PROCESS COUNT ====='
+COUNT="$(pgrep -x pppd 2>/dev/null | wc -l)"
+echo "PPPD_COUNT=$COUNT"
+pgrep -a pppd 2>/dev/null || true
+
+echo
+echo '===== SAFE RECENT PPP LOG ====='
+journalctl --no-pager --since '-90 seconds' |
+    grep -Ei \
+    'pppd|pppoe|PADI|PADO|PADS|PAP|CHAP|authentication|local  IP|remote IP|primary DNS|secondary DNS' |
+    sed -E \
+      -e 's/(password|passwd)[=: ][^ ]+/\1=<REDACTED>/Ig' \
+      -e 's/(user(name)?)[=: ][^ ]+/\1=<REDACTED>/Ig' \
+    || true
+
+echo
+echo '[8/8] Connectivity tests'
+
+if [ "$READY" -eq 1 ]; then
+
+    echo
+    echo '--- DIRECT IP / ROUTING ---'
+
+    if curl -4 --interface ppp0 \
+        --connect-timeout 5 --max-time 10 \
+        -o /dev/null -sS \
+        -w 'IP_TEST_HTTP=%{http_code} REMOTE_IP=%{remote_ip}\n' \
+        http://1.1.1.1/
+    then
+        echo 'PPPOE_IP_CONNECTIVITY_OK=1'
+    else
+        echo 'PPPOE_IP_CONNECTIVITY_OK=0'
+    fi
+
+    echo
+    echo '--- DNS ---'
+    getent ahostsv4 www.cloudflare.com | head -n 3 || true
+
+    echo
+    echo '--- HTTPS ---'
+
+    if curl -4 --interface ppp0 \
+        --connect-timeout 5 --max-time 15 \
+        -o /dev/null -sS \
+        -w 'HTTPS_CODE=%{http_code} REMOTE_IP=%{remote_ip}\n' \
+        https://www.cloudflare.com/
+    then
+        echo 'PPPOE_HTTPS_OK=1'
+    else
+        echo 'PPPOE_HTTPS_OK=0'
+    fi
+
+else
+    echo 'Skipping connectivity tests because IPCP is not ready.'
+fi
+
+echo
+echo '===== FINAL ====='
+
+if [ "$READY" -eq 1 ] &&
+   [ "$COUNT" -eq 1 ]
+then
+    echo 'PPPOE_LINK_READY=1'
+else
+    echo 'PPPOE_LINK_READY=0'
+fi
+
+echo 'CAKE_INTENTIONALLY_OFF=1'
