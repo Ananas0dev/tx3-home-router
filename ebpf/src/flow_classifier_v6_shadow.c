@@ -190,7 +190,7 @@ static __always_inline void classify(struct flow_state *s, __u16 remote_port, __
         return;
     }
 
-    if (up_bps > 20000ULL) {
+    if (up_bps > 35000ULL) {
         s->classification = CLASS_BULK;
         s->reasons = reasons | REASON_RATE_EXCEED;
         return;
@@ -230,7 +230,7 @@ static __always_inline void classify(struct flow_state *s, __u16 remote_port, __
         return;
     }
 
-    if (prev_class == CLASS_REALTIME &&
+    if ((prev_class == CLASS_REALTIME || prev_class == CLASS_VOICE) &&
         symmetric &&
         w_up >= 6 && w_dn >= 4 &&
         up_p10s >= 40 &&

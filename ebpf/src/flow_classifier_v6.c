@@ -202,8 +202,8 @@ static __always_inline void classify(struct flow_state *s, __u16 remote_port, __
         return;
     }
 
-    /* Hard upstream bandwidth cap: ~160 Kbit/s (20 KB/s) max for any interactive flow */
-    if (up_bps > 20000ULL) {
+    /* Hard upstream bandwidth cap: ~280 Kbit/s (35 KB/s) max for any interactive flow */
+    if (up_bps > 35000ULL) {
         s->classification = CLASS_BULK;
         s->reasons = reasons | REASON_RATE_EXCEED;
         return;
@@ -267,11 +267,11 @@ static __always_inline void classify(struct flow_state *s, __u16 remote_port, __
 
     /*
      * HYSTERESIS:
-     * Once a flow has earned REALTIME, hold it through brief congestion or
-     * slow-walking/menu lulls as long as it remains >=4 pps up, bidirectional,
+     * Once a flow has earned REALTIME or VOICE, hold it through brief congestion
+     * or respawn/menu lulls as long as it remains >=4 pps up, bidirectional,
      * symmetric, and non-bulk.
      */
-    if (prev_class == CLASS_REALTIME &&
+    if ((prev_class == CLASS_REALTIME || prev_class == CLASS_VOICE) &&
         symmetric &&
         w_up >= 6 && w_dn >= 4 &&
         up_p10s >= 40 &&
