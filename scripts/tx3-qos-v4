@@ -168,14 +168,6 @@ table inet $NFT_TABLE {
         meta mark set meta mark & 0x8fffffff \
         counter \
         comment "V6_KEEP_CT_MARK_ONLY"
-
-        iifname "$ETH0" \
-        meta l4proto tcp \
-        ct bytes > 15000000 \
-        ip dscp set cs1 \
-        ct mark set (ct mark & 0x02ffffff) | 0x21000000 \
-        counter \
-        comment "TCP_HEAVY_TO_BULK"
     }
 }
 NFT
