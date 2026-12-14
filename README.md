@@ -7,9 +7,9 @@ Amlogic S905W (TX3 Mini) running Armbian as a Linux PPPoE router for a ~10 Mbps 
 - **WAN (`eth1`, USB ASIX AX88179B -> `ppp0`)**: Raw PPPoE to the ISP router/modem in bridge mode.
 - **LAN (`eth0`)**: `192.168.2.0/24` with `dnsmasq` DHCP/DNS and `nftables` NAT/firewall.
 - **SQM (`scripts/router-cake`)**: CAKE `diffserv4` on `ppp0` (450 Kbit/s upload, `dual-srchost`, `ack-filter`, `pppoe-llcsnap`) and `ifb-wan` (10 Mbit/s download, `dual-dsthost`, `ingress`).
-- **Dynamic UDP QoS (`ebpf/history/flow_classifier_v4.c` + `scripts/tx3-qos-v4`)**:
-  - `tc` `clsact` eBPF classifier on `eth0` ingress/egress tracks bidirectional UDP flows in an 8,192-entry LRU hash map.
-  - Marks sustained interactive UDP flows (`<= 256 B` upstream, fast cadence) with a temporary `skb->mark`.
+- **Dynamic UDP QoS (`ebpf/src/flow_classifier_v6.c` + `scripts/tx3-qos-v4`)**:
+  - `tc` `clsact` eBPF classifier on `eth0` ingress/egress tracks bidirectional UDP flows in an 8,192-entry LRU hash map using 2-second rolling windows and GRO segment awareness (`skb->gso_segs`).
+  - Marks interactive game and voice/call UDP flows (`<= 800 B` game, `<= 512 B` voice, excluding QUIC `443` and bulk transfers) with a temporary `skb->mark` while preserving `ct mark` on larger packets.
   - `nftables` converts the mark to DSCP `AF41` (CAKE `Video` tin) and saves it into `conntrack` mark (`ct mark`).
   - `act_ctinfo` on `ppp0` ingress restores `AF41` onto returning download packets before `ifb-wan` CAKE shapes them.
 

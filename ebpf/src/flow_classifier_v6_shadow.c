@@ -35,8 +35,8 @@
 #define REASON_BULK_UP      (1U << 10)
 #define REASON_HYSTERESIS   (1U << 11)
 
-#define GAME_MARK_MAX_LEN   512U
-#define VOICE_MARK_MAX_LEN  300U
+#define GAME_MARK_MAX_LEN   800U
+#define VOICE_MARK_MAX_LEN  512U
 
 #ifndef LAN_NET
 #define LAN_NET  0xC0000200U
